@@ -1,0 +1,48 @@
+"""Application settings, loaded from environment variables / `.env` (pydantic-settings).
+
+Every setting has one source: the environment. Nothing secret is hard-coded.
+"""
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: str = "dev"
+
+    # --- Auth ---
+    # min_length stops the app from starting with a weak or placeholder secret.
+    jwt_secret: str = Field(min_length=32)
+    jwt_algorithm: str = "HS256"  # pinned: tokens with any other `alg` are rejected
+    access_token_expire_minutes: int = 30
+
+    # --- PostgreSQL ---
+    postgres_user: str = "bookr"
+    postgres_password: str = "bookr"
+    postgres_host: str = "localhost"
+    postgres_host_port: int = 5434
+    postgres_db: str = "bookr"
+    postgres_test_db: str = "bookr_test"
+
+    # --- Redis ---
+    redis_url: str = "redis://localhost:6379/0"
+
+    # --- Shows ---
+    show_cleaning_buffer_minutes: int = 15
+
+    def database_url(self, db_name: str | None = None) -> str:
+        """Async SQLAlchemy URL (asyncpg driver). `db_name` lets tests target the test DB."""
+        return (
+            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_host_port}/{db_name or self.postgres_db}"
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    # Cached so .env is read once; tests can call get_settings.cache_clear() to reload.
+    return Settings()
