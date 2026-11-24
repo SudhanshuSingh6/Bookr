@@ -12,7 +12,12 @@ Lifecycle:
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable
+
+# Must run before any app import reads the settings: bcrypt at minimum cost keeps
+# the suite fast (production uses 12; the algorithm is identical).
+os.environ["BCRYPT_ROUNDS"] = "4"
 
 import pytest_asyncio
 from alembic.config import Config
@@ -24,7 +29,9 @@ from alembic import command
 from app.core.config import get_settings
 from app.core.database import make_engine
 from app.core.deps import get_db
+from app.core.security import create_access_token, hash_password
 from app.main import app
+from app.models.user import User
 
 settings = get_settings()
 TEST_DB = settings.postgres_test_db
@@ -106,3 +113,42 @@ async def client(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIter
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
+
+
+MakeUser = Callable[..., Awaitable[User]]
+
+
+@pytest_asyncio.fixture
+async def make_user(session_factory: async_sessionmaker[AsyncSession]) -> MakeUser:
+    """Create a user straight in the database. `role="admin"` is how tests get an admin,
+    mirroring scripts/create_admin.py (the API itself can never grant that role)."""
+    counter = 0
+
+    async def _make(
+        role: str = "user", email: str | None = None, password: str = "password123"
+    ) -> User:
+        nonlocal counter
+        counter += 1
+        user = User(
+            name=f"{role.title()} {counter}",
+            email=email or f"{role}{counter}@example.com",
+            role=role,
+            hashed_password=await hash_password(password),
+        )
+        async with session_factory() as session:
+            session.add(user)
+            await session.commit()
+        return user
+
+    return _make
+
+
+def auth_headers(user: User) -> dict[str, str]:
+    token, _ = create_access_token(user.id)
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def admin(make_user: MakeUser) -> dict[str, str]:
+    """Auth headers of an admin, for tests that call /admin routes over HTTP."""
+    return auth_headers(await make_user(role="admin"))

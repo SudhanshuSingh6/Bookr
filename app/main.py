@@ -3,6 +3,8 @@
 from fastapi import FastAPI
 
 from app.core.config import get_settings
+from app.core.errors import install_error_handlers
+from app.routers import admin_catalog, admin_shows, auth, catalog
 
 
 def create_app() -> FastAPI:
@@ -14,7 +16,11 @@ def create_app() -> FastAPI:
         version="0.1.0",
     )
     app.state.settings = settings
-    # Routers are added sub-phase by sub-phase (auth in 1.3, admin in 1.4, ...).
+    install_error_handlers(app)
+    app.include_router(auth.router)
+    app.include_router(admin_catalog.router)
+    app.include_router(admin_shows.router)
+    app.include_router(catalog.router)
     return app
 
 
