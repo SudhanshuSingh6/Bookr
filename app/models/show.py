@@ -17,7 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID, ExcludeConstraint
+from sqlalchemy.dialects.postgresql import JSONB, ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -68,10 +68,14 @@ class ShowSeat(Base):
         ForeignKey("seats.id", ondelete="RESTRICT"), primary_key=True
     )
     status: Mapped[str] = mapped_column(String(10), default="AVAILABLE", server_default="AVAILABLE")
-    # Filled in Phase 2 (foreign keys to holds/bookings are added with those tables).
-    hold_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    # HELD: hold_id + held_until (a copy of holds.expires_at; always set together).
+    # BOOKED: booking_id. A HELD seat whose held_until has passed counts as free, even
+    # before the cleanup job sets it back to AVAILABLE.
+    hold_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("holds.id", ondelete="RESTRICT"), index=True
+    )
     held_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    booking_id: Mapped[int | None] = mapped_column(BigInteger)
+    booking_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id", ondelete="RESTRICT"))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

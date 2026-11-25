@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
-from app.routers import admin_catalog, admin_shows, auth, catalog
+from app.routers import admin_catalog, admin_shows, auth, catalog, shows
 
 
 def create_app() -> FastAPI:
@@ -21,6 +21,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_catalog.router)
     app.include_router(admin_shows.router)
     app.include_router(catalog.router)
+    app.include_router(shows.router)
     return app
 
 

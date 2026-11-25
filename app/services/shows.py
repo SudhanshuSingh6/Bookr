@@ -4,12 +4,13 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, exists, func, insert, literal, select
+from sqlalchemy import delete, exists, func, insert, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError, integrity_error, not_found
+from app.models.booking import Booking
 from app.models.catalog import Movie, Screen, Seat, Venue
 from app.models.show import Show, ShowSeat
 from app.schemas.show import ShowIn, ShowOut
@@ -129,12 +130,11 @@ async def _check_overlap(
 
 
 async def has_bookings(session: AsyncSession, show_id: int) -> bool:
-    """Phase 1: any seat that isn't AVAILABLE counts. Phase 2 also checks the bookings table."""
-    return bool(
-        await session.scalar(
-            select(exists().where(ShowSeat.show_id == show_id, ShowSeat.status != "AVAILABLE"))
-        )
-    )
+    """True if the show has any booking (in any status, so history is never orphaned)
+    or any seat that is currently held or booked."""
+    booked = exists().where(Booking.show_id == show_id)
+    seats_in_use = exists().where(ShowSeat.show_id == show_id, ShowSeat.status != "AVAILABLE")
+    return bool(await session.scalar(select(or_(booked, seats_in_use))))
 
 
 def _check_future(start: datetime) -> None:
