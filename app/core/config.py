@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     # --- Shows ---
     show_cleaning_buffer_minutes: int = 15
 
+    # --- Holds ---
+    hold_ttl_seconds: int = Field(default=300, ge=1)  # how long held seats stay reserved
+    # The database also enforces 1..10 (ck_holds_seat_count_valid), so raising this
+    # needs a migration too.
+    max_seats_per_hold: int = Field(default=10, ge=1, le=10)
+
     def database_url(self, db_name: str | None = None) -> str:
         """Async SQLAlchemy URL (asyncpg driver). `db_name` lets tests target the test DB."""
         return (

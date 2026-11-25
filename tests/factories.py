@@ -5,6 +5,11 @@ import itertools
 from datetime import date, datetime, time, timedelta
 
 from httpx import AsyncClient
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.booking import Hold
+from app.models.show import ShowSeat
 
 _n = itertools.count(1)
 
@@ -94,3 +99,36 @@ def future_day(days: int = 10) -> date:
 def at(day: date, hh: int, mm: int = 0) -> datetime:
     """A naive local wall-clock time on `day`."""
     return datetime.combine(day, time(hh, mm))
+
+
+# --- Booking-engine helpers (Phase 2) -----------------------------------------------------
+
+
+async def make_bookable_show(client: AsyncClient, admin: dict, db: AsyncSession, **screen_kw):
+    """A future show on a fresh screen (default: row A 5 REGULAR, row B 5 PREMIUM).
+    Returns the show plus its seat ids (sorted) and the movie/screen it was made from."""
+    screen = await make_screen(client, admin, **screen_kw)
+    movie = await make_movie(client, admin)
+    show = await make_show(client, admin, movie["id"], screen["screen_id"], at(future_day(), 19))
+    seat_ids = await db.scalars(
+        select(ShowSeat.seat_id).where(ShowSeat.show_id == show["id"]).order_by(ShowSeat.seat_id)
+    )
+    return {**show, "seat_ids": list(seat_ids), "movie": movie, "screen": screen}
+
+
+async def place_hold(
+    client: AsyncClient, headers: dict, show_id: int, seat_ids: list[int], status: int = 201
+) -> dict:
+    body = {"seat_ids": seat_ids}
+    return await call(client, headers, "POST", f"/shows/{show_id}/holds", body, status)
+
+
+async def expire_hold(db: AsyncSession, hold_id) -> None:
+    """Make a hold's deadline pass, without sleeping. Moves holds.expires_at AND
+    show_seats.held_until together, as the real code always keeps them equal.
+    (Nothing marks the hold EXPIRED: that's the cleanup job's work, so tests see the
+    'expired but not yet cleaned up' state the app must handle on its own.)"""
+    past = func.clock_timestamp() - timedelta(seconds=1)
+    await db.execute(update(Hold).where(Hold.id == hold_id).values(expires_at=past))
+    await db.execute(update(ShowSeat).where(ShowSeat.hold_id == hold_id).values(held_until=past))
+    await db.commit()

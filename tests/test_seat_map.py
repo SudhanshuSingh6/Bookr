@@ -11,7 +11,7 @@ from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,23 +19,14 @@ from app.models.booking import Booking, BookingSeat, Hold
 from app.models.show import ShowSeat
 from app.models.user import User
 from tests.conftest import MakeUser
-from tests.factories import at, call, future_day, make_movie, make_screen, make_show, show_body
+from tests.factories import at, call, future_day, make_bookable_show, show_body
 
 SOON = timedelta(minutes=5)
 
 
 @pytest.fixture
 async def show(client: AsyncClient, admin: dict, db_session: AsyncSession) -> dict:
-    """A future show on the default screen (row A: 5 REGULAR, row B: 5 PREMIUM)."""
-    screen = await make_screen(client, admin)
-    movie = await make_movie(client, admin)
-    created = await make_show(client, admin, movie["id"], screen["screen_id"], at(future_day(), 19))
-    seat_ids = (
-        await db_session.scalars(
-            select(ShowSeat.seat_id).where(ShowSeat.show_id == created["id"]).order_by("seat_id")
-        )
-    ).all()
-    return {**created, "seat_ids": list(seat_ids), "movie": movie, "screen": screen}
+    return await make_bookable_show(client, admin, db_session)
 
 
 @pytest.fixture
