@@ -1,4 +1,11 @@
+from typing import Annotated
+
+from fastapi import Query
 from pydantic import BaseModel
+
+# Query parameters shared by every paginated endpoint.
+PageNo = Annotated[int, Query(ge=1, description="1-based page number")]
+PageSize = Annotated[int, Query(ge=1, le=100, description="Items per page (max 100)")]
 
 
 class Page[T](BaseModel):

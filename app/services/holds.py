@@ -16,14 +16,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.errors import AppError, integrity_error, not_found
+from app.core.errors import SHOW_STARTED, AppError, integrity_error, not_found
 from app.models.booking import Hold
 from app.models.show import Show, ShowSeat
 from app.schemas.hold import HoldOut
 from app.services.seats import release_held_seats
 
 HOLD_EXISTS = AppError(409, "HOLD_EXISTS", "You already have an active hold for this show")
-SHOW_STARTED = AppError(409, "SHOW_STARTED", "This show has already started")
 
 
 def invalid_seats(message: str, details: dict | None = None) -> AppError:

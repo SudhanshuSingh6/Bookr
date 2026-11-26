@@ -8,13 +8,10 @@ from fastapi import APIRouter, Query
 from app.core.deps import DbSession
 from app.schemas.browse import ShowListItem
 from app.schemas.catalog import MovieOut
-from app.schemas.common import Page
+from app.schemas.common import Page, PageNo, PageSize
 from app.services import browse as svc
 
 router = APIRouter(tags=["browse"])
-
-PageNo = Annotated[int, Query(ge=1, description="1-based page number")]
-PageSize = Annotated[int, Query(ge=1, le=100, description="Items per page (max 100)")]
 
 
 @router.get("/movies", response_model=Page[MovieOut])
