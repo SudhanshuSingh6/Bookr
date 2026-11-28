@@ -42,4 +42,10 @@ class UserOut(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
-    expires_in: int  # seconds
+    expires_in: int  # seconds, of the access token
+    # Exchange at POST /auth/refresh for a new pair. Single use: each refresh replaces it.
+    refresh_token: str
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=1, max_length=2000)

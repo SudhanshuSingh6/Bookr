@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"  # pinned: tokens with any other `alg` are rejected
     access_token_expire_minutes: int = 30
+    # Refresh tokens live longer; each use replaces it with a new one (rotation).
+    refresh_token_expire_days: int = Field(default=7, ge=1)
     # bcrypt cost factor: each +1 doubles hashing time. 12 ≈ 0.2 s per hash in production;
     # the test suite lowers it (tests/conftest.py) so it stays fast.
     bcrypt_rounds: int = Field(default=12, ge=4, le=16)

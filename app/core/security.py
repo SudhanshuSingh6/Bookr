@@ -1,6 +1,7 @@
-"""Password hashing (bcrypt) and access tokens (JWT, HS256)."""
+"""Password hashing (bcrypt) and tokens (JWT, HS256): access and refresh."""
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
@@ -61,11 +62,13 @@ def invalid_token() -> AppError:
     )
 
 
-def decode_access_token(token: str) -> int:
-    """Return the user id, or raise 401.
+def _decode(token: str, expected_type: str) -> dict:
+    """Verify a token and return its claims, or raise 401.
 
     `algorithms` is pinned to the one algorithm we issue. That blocks the classic
-    attacks where a token claims `alg: none` or a different algorithm.
+    attacks where a token claims `alg: none` or a different algorithm. The `type` claim
+    keeps the two kinds apart: an access token is never accepted as a refresh token,
+    and the other way round.
     """
     settings = get_settings()
     try:
@@ -77,6 +80,35 @@ def decode_access_token(token: str) -> int:
         )
     except jwt.PyJWTError as exc:  # expired, bad signature, wrong alg, malformed...
         raise invalid_token() from exc
-    if payload.get("type") != "access" or not str(payload["sub"]).isdigit():
+    if payload.get("type") != expected_type or not str(payload["sub"]).isdigit():
         raise invalid_token()
-    return int(payload["sub"])
+    return payload
+
+
+def decode_access_token(token: str) -> int:
+    """Return the user id, or raise 401."""
+    return int(_decode(token, "access")["sub"])
+
+
+def create_refresh_token(user_id: int, jti: uuid.UUID, expires_at: datetime) -> str:
+    """The token only names its database row (`jti`); the row decides whether it is still
+    valid (not replaced, not revoked). `expires_at` comes from the database clock."""
+    settings = get_settings()
+    payload = {
+        "sub": str(user_id),
+        "jti": str(jti),
+        "type": "refresh",
+        "iat": datetime.now(UTC),
+        "exp": expires_at,
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_refresh_token(token: str) -> tuple[int, uuid.UUID]:
+    """Return (user id, jti), or raise 401."""
+    payload = _decode(token, "refresh")
+    try:
+        jti = uuid.UUID(str(payload.get("jti")))
+    except ValueError as exc:
+        raise invalid_token() from exc
+    return int(payload["sub"]), jti

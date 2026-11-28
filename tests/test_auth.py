@@ -35,6 +35,7 @@ async def test_register_login_me_flow(client: AsyncClient):
     body = resp.json()
     assert body["token_type"] == "bearer"
     assert body["expires_in"] == 30 * 60
+    assert body["refresh_token"]  # rotation and logout are tested in test_refresh.py
 
     me = await client.get("/me", headers={"Authorization": f"Bearer {body['access_token']}"})
     assert me.status_code == 200
